@@ -85,6 +85,23 @@ WHERE
 
 SET @ShippingMethodsAdded = @@ROWCOUNT;
 
+/*
+================================================================================
+Block 2: Seed Return Fee charge type
+================================================================================
+Return Fee is a flat per-package charge for returned shipments. UniUni bills
+it as a dedicated column (not broken into sub-charges), so it needs its own
+charge_type row. Category: Other (charge_category_id = 11).
+================================================================================
+*/
+
+INSERT INTO dbo.charge_types (carrier_id, charge_name, freight, dt, charge_category_id, markup)
+SELECT @Carrier_id, 'Return Fee', 1, 0, 11, 1
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.charge_types
+    WHERE carrier_id = @Carrier_id AND charge_name = 'Return Fee'
+);
+
 -- Return result
-SELECT 
+SELECT
     @ShippingMethodsAdded AS ShippingMethodsAdded;

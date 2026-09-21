@@ -177,6 +177,7 @@ BEGIN TRY
                 ('Delivery Area Surcharge Extend', ub.delivery_area_surcharge_extend),
                 ('Truck Fee', ub.truck_fee),
                 ('Relabel Fee', ub.relabel_fee),
+                ('Return Fee', ub.return_fee),
                 ('Miscellaneous Fee', ub.miscellaneous_fee),
                 ('Credit Card Surcharge', ub.credit_card_surcharge),
                 ('Credit', ub.credit),
