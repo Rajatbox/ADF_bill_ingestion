@@ -1,0 +1,1 @@
+-- No stored procedure provided by Shiptrac; design derived from CSV + USPS/UniUni precedent.
