@@ -40,6 +40,9 @@ Tracking Number Logic (applied in Step 2):
   - domestic_tracking_number:      delivery_confirm (Col 13) starts with '9' -> '420' + LEFT(zip, 5) + delivery_confirm
                                     otherwise (e.g. non-shipment reference like FLC... fee lines) -> delivery_confirm as-is
   - overlabel_tracking_number:     '420' + LEFT(zip, 5) + overlabeled_value (Col 67)
+  - zip fallback: add-on surcharge DTLs (e.g. 'Signature Confirm Dom') arrive with blank
+    recipient_zip. They share customer_confirm with their parent shipment DTL on the same
+    invoice -> fall back to the parent's zip so the 420-prefixed tracking matches the parent.
 
 Carrier Bill Total: SUM of all 38 charge columns from delta.
                     Computed from DTL rows (no HDR row in delta table).
@@ -226,11 +229,11 @@ BEGIN TRY
         TRIM(CAST(d.customer_confirm AS nvarchar(255))),
         CASE
             WHEN LEFT(TRIM(CAST(d.delivery_confirm AS varchar(255))), 1) = '9'
-                THEN '420' + RIGHT('0' + LEFT(REPLACE(CAST(d.recipient_zip AS varchar(50)), ' ', ''), 5), 5)
+                THEN '420' + RIGHT('0' + LEFT(REPLACE(COALESCE(NULLIF(TRIM(CAST(d.recipient_zip AS varchar(50))), ''), p.parent_zip), ' ', ''), 5), 5)
                            + TRIM(CAST(d.delivery_confirm AS varchar(255)))
             ELSE TRIM(CAST(d.delivery_confirm AS varchar(255)))
         END AS domestic_tracking_number,
-        CAST(d.recipient_zip AS nvarchar(255)),
+        CAST(COALESCE(NULLIF(TRIM(CAST(d.recipient_zip AS varchar(50))), ''), p.parent_zip) AS nvarchar(255)),
         CAST(d.recipient_country AS nvarchar(10)),
         CAST(d.material_or_vas_desc AS nvarchar(350)),
         CAST(NULLIF(TRIM(d.actual_weight), '') AS decimal(18,2)),
@@ -272,7 +275,7 @@ BEGIN TRY
         CAST(NULLIF(TRIM(d.surcharge_fuel), '') AS decimal(18,2)),
         CAST(NULLIF(TRIM(d.min_pickup_charge), '') AS decimal(18,2)),
         CASE WHEN NULLIF(TRIM(CAST(d.overlabeled_value AS varchar(255))), '') IS NOT NULL
-             THEN '420' + RIGHT('0' + LEFT(REPLACE(CAST(d.recipient_zip AS varchar(50)), ' ', ''), 5), 5)
+             THEN '420' + RIGHT('0' + LEFT(REPLACE(COALESCE(NULLIF(TRIM(CAST(d.recipient_zip AS varchar(50))), ''), p.parent_zip), ' ', ''), 5), 5)
                         + TRIM(CAST(d.overlabeled_value AS varchar(255)))
         END AS overlabel_tracking_number,
         CAST(NULLIF(TRIM(d.peak_surcharge), '') AS decimal(18,2)),
@@ -288,6 +291,21 @@ BEGIN TRY
         ON cb.bill_number = CAST(d.invoice_number AS nvarchar(50))
         AND cb.bill_date = CAST(NULLIF(TRIM(d.invoice_date), '') AS date)
         AND cb.carrier_id = @Carrier_id
+    -- Add-on surcharge DTLs (e.g. 'Signature Confirm Dom') arrive with blank zip but share
+    -- customer_confirm with their parent shipment DTL. Fall back to the parent's zip so the
+    -- 420-prefixed domestic tracking resolves to the SAME value on both rows -> charges
+    -- attach per-shipment downstream instead of collapsing to the service-charges sentinel.
+    LEFT JOIN (
+        SELECT invoice_number,
+               customer_confirm,
+               MIN(TRIM(recipient_zip)) AS parent_zip
+        FROM billing.delta_dhl_bill
+        WHERE NULLIF(TRIM(recipient_zip), '') IS NOT NULL
+          AND NULLIF(TRIM(customer_confirm), '') IS NOT NULL
+        GROUP BY invoice_number, customer_confirm
+    ) p
+        ON p.invoice_number = d.invoice_number
+       AND p.customer_confirm = d.customer_confirm
     WHERE d.invoice_number IS NOT NULL
       AND NULLIF(TRIM(d.invoice_date), '') IS NOT NULL
       AND NOT EXISTS (

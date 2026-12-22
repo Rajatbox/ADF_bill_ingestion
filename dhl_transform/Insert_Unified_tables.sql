@@ -104,9 +104,13 @@ BEGIN TRY
     ) trk (resolved_tracking_number)
     WHERE cb.file_id = @File_id
       AND dhl.carrier_bill_id IS NOT NULL
+      -- Add-on surcharge DTLs (e.g. 'Signature Confirm Dom') share tracking with their
+      -- parent shipment row; the parent carries the authoritative attributes, so skip
+      -- the add-on here to avoid a within-batch duplicate on (carrier_id, tracking).
+      AND dhl.shipping_method <> 'Signature Confirm Dom'
       AND trk.resolved_tracking_number IS NOT NULL
       AND NOT EXISTS (
-          SELECT 1 
+          SELECT 1
           FROM billing.shipment_attributes sa
           WHERE sa.carrier_id = @Carrier_id
             AND sa.tracking_number = trk.resolved_tracking_number
