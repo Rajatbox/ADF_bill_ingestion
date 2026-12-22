@@ -25,9 +25,44 @@ Execution: Safe to run multiple times. No parameters required.
 SET NOCOUNT ON;
 GO
 
-DECLARE @RowsUpdated INT;
+-- Set to 1 to also refill dbo.shipment_package.billed_* columns from the
+-- billing layer before recomputing CCL status. Needed when vw_recon_variance
+-- is returning all-NULL variances because shipment_package.billed_* is stale.
+DECLARE @BackfillShipmentPackage BIT = 0;
+
+DECLARE @RowsUpdated INT, @PackagesUpdated INT = 0;
 
 BEGIN TRY
+
+    IF @BackfillShipmentPackage = 1
+    BEGIN
+        PRINT 'Backfilling shipment_package billed_* columns from billing layer...';
+
+        UPDATE spw
+        SET
+            spw.carrier_pickup_date  = sa.shipment_date,
+            spw.shipping_method_id   = sm.shipping_method_id,
+            spw.billed_weight_oz     = sa.billed_weight_oz,
+            spw.billed_length_in     = sa.billed_length_in,
+            spw.billed_width_in      = sa.billed_width_in,
+            spw.billed_height_in     = sa.billed_height_in,
+            spw.billed_shipping_cost = vss.billed_shipping_cost
+        FROM dbo.shipment_package AS spw
+        JOIN billing.shipment_attributes AS sa
+            ON sa.tracking_number = spw.tracking_number
+        JOIN billing.vw_shipment_summary AS vss
+            ON vss.id = sa.id
+        LEFT JOIN dbo.shipping_method AS sm
+            ON sm.method_name                      = sa.shipping_method
+           AND sm.carrier_id                       = sa.carrier_id
+           AND ISNULL(sm.integrated_carrier_id, 0) = ISNULL(sa.integrated_carrier_id, 0)
+        WHERE NULLIF(sa.tracking_number, '') IS NOT NULL
+          AND sa.tracking_number <> 'Service_charges';
+
+        SET @PackagesUpdated = @@ROWCOUNT;
+        PRINT 'Packages updated: ' + CAST(@PackagesUpdated AS VARCHAR(10));
+        PRINT '';
+    END
 
     PRINT 'Starting carrier_cost_ledger WMS backfill...';
     PRINT '';
@@ -63,7 +98,8 @@ BEGIN TRY
     SET @RowsUpdated = @@ROWCOUNT;
 
     PRINT 'Backfill completed successfully.';
-    PRINT 'Rows updated: ' + CAST(@RowsUpdated AS VARCHAR(10));
+    PRINT 'Packages updated: ' + CAST(@PackagesUpdated AS VARCHAR(10));
+    PRINT 'Ledger rows updated: ' + CAST(@RowsUpdated AS VARCHAR(10));
     PRINT '';
 
 END TRY
