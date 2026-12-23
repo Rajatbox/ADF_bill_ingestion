@@ -263,6 +263,63 @@ CREATE TABLE billing.delta_easypost_bill (
 	[carrier_account_id] varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL
 );
 
+-- VESYL DELTA TABLE (aggregator — Vesyl runs on EasyPost platform, superset of delta_easypost_bill)
+CREATE TABLE billing.delta_vesyl_bill (
+    [created_at]               varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [id]                       varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- shp_* shipment id
+    [tracking_code]            varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [status]                   varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_address_id]          varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_name]                varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_company]             varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_street1]             varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_street2]             varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_city]                varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_state]               varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_zip]                 varchar(20)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_country]             varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [from_residential]         varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_address_id]            varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_name]                  varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_company]               varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_street1]               varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_street2]               varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_city]                  varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_state]                 varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_zip]                   varchar(20)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_country]               varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_residential]           varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_email]                 varchar(255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [to_phone]                 varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [usps_zone]                varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [parcel_id]                varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [length]                   varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- IN (assumed, no UOM column)
+    [width]                    varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- IN (assumed)
+    [height]                   varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- IN (assumed)
+    [weight]                   varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- OZ (assumed, no UOM column)
+    [billing_weight]           varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- "2 LB" / "4 OZ" string, mostly OSMWorldwide; ignored by transform
+    [predefined_package]       varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [postage_label_created_at] varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [rate_id]                  varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [service]                  varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [carrier]                  varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- sub-carrier: USPS, OSMWorldwide, ParcelSelectLightweight, ...
+    [rate]                     varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- plain decimal, authoritative total
+    [insured_value]            varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [is_return]                varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [refund_status]            varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [reference]                varchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [reporting_field]          varchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [print_custom_1]           varchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [print_custom_2]           varchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [label_request_source]     varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [items_total_quantity]     varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [in_transit_days]          varchar(10)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [label_fee]                varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- "$0.00 " format; strip $ + TRIM before CAST
+    [postage_fee]              varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- "$X.YY " format; strip $ + TRIM before CAST
+    [insurance_fee]            varchar(50)  COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- "$X.YY " format; strip $ + TRIM before CAST
+    [options]                  varchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL   -- JSON blob, not used by transform
+);
+
 -- UPS DELTA TABLE
 CREATE TABLE billing.delta_ups_bill (
     [Version] VARCHAR(50) NULL,
@@ -643,6 +700,47 @@ CREATE TABLE billing.delta_eliteworks_bill (
     commercial VARCHAR(50) NULL,
     order_reference VARCHAR(255) NULL,
     order_date VARCHAR(50) NULL
+);
+
+-- EHUB DELTA TABLE (aggregator — eHub manifest export, downstream carrier named in [Carrier] column)
+CREATE TABLE billing.delta_ehub_bill (
+    [Account Reference]               VARCHAR(100) NULL,  -- e.g. "DIME" (tenant-level, carried to carrier_bill.account_number)
+    [Sender Company]                  VARCHAR(255) NULL,
+    [Sender Name]                     VARCHAR(255) NULL,
+    [Sender Address1]                 VARCHAR(255) NULL,
+    [Sender Address2]                 VARCHAR(255) NULL,
+    [Sender City]                     VARCHAR(100) NULL,
+    [Sender State]                    VARCHAR(50)  NULL,
+    [Sender Postal Code]              VARCHAR(50)  NULL,
+    [Sender Country]                  VARCHAR(10)  NULL,
+    [Recipient Company]               VARCHAR(255) NULL,
+    [Recipient Name]                  VARCHAR(255) NULL,
+    [Recipient Address1]              VARCHAR(255) NULL,
+    [Recipient Address2]              VARCHAR(255) NULL,
+    [Recipient City]                  VARCHAR(100) NULL,
+    [Recipient State]                 VARCHAR(50)  NULL,
+    [Recipient Postal Code]           VARCHAR(50)  NULL,
+    [Recipient Country]               VARCHAR(10)  NULL,
+    [Status]                          VARCHAR(50)  NULL,
+    [Created at]                      VARCHAR(50)  NULL,
+    [Ship date]                       VARCHAR(50)  NULL,
+    [Delivery date]                   VARCHAR(50)  NULL,
+    [Carrier]                         VARCHAR(100) NULL,  -- downstream carrier (UniUni in Oct-26 sample)
+    [Service]                         VARCHAR(255) NULL,
+    [Tracking Number]                 VARCHAR(255) NULL,
+    [Order Number]                    VARCHAR(255) NULL,
+    [Parcel Weight]                   VARCHAR(50)  NULL,  -- LBS (assumed, no UOM column)
+    [Parcel Length]                   VARCHAR(50)  NULL,  -- IN (assumed)
+    [Parcel Width]                    VARCHAR(50)  NULL,  -- IN (assumed)
+    [Parcel Height]                   VARCHAR(50)  NULL,  -- IN (assumed)
+    [Label Text1]                     VARCHAR(255) NULL,
+    [Label Text2]                     VARCHAR(255) NULL,
+    [Shipping Cost]                   VARCHAR(50)  NULL,  -- the only charge; becomes Base Rate
+    [Meter Cost]                      VARCHAR(50)  NULL,  -- 100% duplicate of Shipping Cost in sample; kept for audit, DROPPED downstream
+    [Package Type]                    VARCHAR(50)  NULL,
+    [Price Group]                     VARCHAR(50)  NULL,  -- maps to destination_zone
+    [Last Tracking Event Code]        VARCHAR(50)  NULL,  -- EH_DELIVERED, EH_TRANSIT, EH_RETURNED, EH_MANIFSTED, EH_OUT_DLVRY, EH_UNKNOWN
+    [Last Tracking Event Description] VARCHAR(500) NULL
 );
 
 -- FLAVORCLOUD DELTA TABLE
@@ -1122,6 +1220,38 @@ CREATE TABLE billing.easypost_bill (
 	CONSTRAINT PK__easypost__3213E83F62CA7274 PRIMARY KEY (id)
 );
 
+-- VESYL BILL TABLE (strict column subset of billing.easypost_bill; omits carbon_offset_fee — absent in Vesyl source)
+CREATE TABLE billing.vesyl_bill (
+    id bigint IDENTITY(1,1) NOT NULL,
+    tracking_code varchar(40) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    invoice_number varchar(200) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+    carrier_bill_id int NULL,
+    [weight] decimal(18,2) NULL,  -- OZ (hardcoded assumption; no UOM in source)
+    [rate] decimal(18,2) NULL,    -- authoritative total per shipment
+    label_fee decimal(18,2) NULL,
+    postage_fee decimal(18,2) NULL,
+    usps_zone tinyint NULL,
+    from_zip char(10) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    [length] decimal(18,2) NULL,  -- IN
+    [width] decimal(18,2) NULL,   -- IN
+    [height] decimal(18,2) NULL,  -- IN
+    postage_label_created_at datetime2(0) NULL,
+    insurance_fee decimal(18,2) NULL,
+    bill_date datetime2(0) NOT NULL,
+    service varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+    integrated_carrier varchar(50) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,  -- sub-carrier: OSMWorldwide, USPS, ParcelSelect, ...
+    created_at datetime2(0) DEFAULT sysdatetime() NOT NULL,
+    CONSTRAINT PK_vesyl_bill PRIMARY KEY (id),
+    CONSTRAINT FK_vesyl_bill_carrier_bill FOREIGN KEY (carrier_bill_id)
+        REFERENCES billing.carrier_bill(carrier_bill_id)
+);
+
+CREATE NONCLUSTERED INDEX IX_vesyl_bill_carrier_bill_id
+ON billing.vesyl_bill (carrier_bill_id);
+
+CREATE NONCLUSTERED INDEX IX_vesyl_bill_tracking_code
+ON billing.vesyl_bill (tracking_code);
+
 --UPS BILL TABLE
 
 CREATE TABLE billing.ups_bill (
@@ -1285,6 +1415,49 @@ ON billing.eliteworks_bill (created_date);
 -- Composite index for tracking number lookups
 CREATE NONCLUSTERED INDEX IX_eliteworks_bill_tracking_number_invoice
 ON billing.eliteworks_bill (tracking_number, invoice_number, invoice_date);
+
+-- EHUB BILL TABLE (aggregator — mirrors Eliteworks shape; LBS weight preserved raw, OZ conversion deferred to unified step)
+CREATE TABLE billing.ehub_bill (
+    id INT IDENTITY(1,1) NOT NULL,
+    carrier_bill_id INT NULL,
+    invoice_number NVARCHAR(50) NOT NULL,
+    invoice_date DATE NOT NULL,
+    tracking_number NVARCHAR(255) NOT NULL,
+    shipment_date DATETIME NULL,
+    service_method NVARCHAR(255) NULL,
+    [zone] NVARCHAR(50) NULL,                       -- from CSV "Price Group"
+    charged_amount DECIMAL(18,2) NULL,              -- from CSV "Shipping Cost"
+    platform_charged DECIMAL(18,2) NULL,            -- also from "Shipping Cost"; Insert_Unified_tables.sql reads this as shipment_charges.amount (Eliteworks pattern)
+    shipment_weight_lbs DECIMAL(18,2) NULL,         -- raw OZ (column name is a misnomer; raw CSV value is already ounces - pass-through in Insert_Unified_tables.sql)
+    package_length_in DECIMAL(18,2) NULL,
+    package_width_in DECIMAL(18,2) NULL,
+    package_height_in DECIMAL(18,2) NULL,
+    from_postal NVARCHAR(50) NULL,
+    to_postal NVARCHAR(50) NULL,
+    to_city NVARCHAR(100) NULL,
+    to_state NVARCHAR(50) NULL,
+    to_country NVARCHAR(10) NULL,
+    shipment_status NVARCHAR(50) NULL,              -- CSV "Status" (shipped, ...)
+    last_event_code NVARCHAR(50) NULL,              -- CSV "Last Tracking Event Code" (EH_DELIVERED, EH_TRANSIT, ...)
+    integrated_carrier NVARCHAR(50) NULL,           -- downstream carrier (UniUni in Oct-26 sample)
+    created_date DATETIME2 DEFAULT SYSDATETIME() NOT NULL,
+
+    CONSTRAINT PK_ehub_bill PRIMARY KEY (id),
+    CONSTRAINT FK_ehub_bill_carrier_bill FOREIGN KEY (carrier_bill_id)
+        REFERENCES billing.carrier_bill(carrier_bill_id)
+);
+
+-- Index for FK lookup performance (join with carrier_bill)
+CREATE NONCLUSTERED INDEX IX_ehub_bill_carrier_bill_id
+ON billing.ehub_bill (carrier_bill_id);
+
+-- Index for incremental processing (used by Insert_Unified_tables.sql)
+CREATE NONCLUSTERED INDEX IX_ehub_bill_created_date
+ON billing.ehub_bill (created_date);
+
+-- Composite index for tracking number lookups
+CREATE NONCLUSTERED INDEX IX_ehub_bill_tracking_number_invoice
+ON billing.ehub_bill (tracking_number, invoice_number, invoice_date);
 
 -- FLAVORCLOUD BILL TABLE (Normalized carrier bill line items)
 CREATE TABLE billing.flavorcloud_bill (
@@ -2462,4 +2635,251 @@ CREATE TABLE billing.uniuni_bill (
     CONSTRAINT FK_uniuni_bill_carrier_bill FOREIGN KEY (carrier_bill_id)
         REFERENCES billing.carrier_bill(carrier_bill_id)
 );
+
+-- Shiptrac: direct carrier (USPS reseller behind the scenes). Narrow 33-column CSV,
+-- one row per shipment. No account-level/invoice-level charges observed in the
+-- sample; the service_charges sentinel-join pattern can be added later if such
+-- rows appear.
+CREATE TABLE billing.delta_shiptrac_bill (
+    [Invoice Number]                     VARCHAR(255) NULL,
+    [Account]                            VARCHAR(255) NULL,
+    [Invoice date]                       VARCHAR(255) NULL,
+    [Due date]                           VARCHAR(255) NULL,
+    [Total Invoice (USD)]                VARCHAR(255) NULL,
+    [Tracking Number]                    VARCHAR(255) NULL,
+    [Pickup Location]                    VARCHAR(255) NULL,
+    [Client]                             VARCHAR(255) NULL,
+    [Reference]                          VARCHAR(255) NULL,
+    [Date Label Created]                 VARCHAR(255) NULL,
+    [Shipping service]                   VARCHAR(255) NULL,
+    [Order Status]                       VARCHAR(255) NULL,
+    [Zone]                               VARCHAR(255) NULL,
+    [Base Rate (USD)]                    VARCHAR(255) NULL,
+    [Delivery Area Surcharge(DAS) (USD)] VARCHAR(255) NULL,
+    [Fuel Surcharge (USD)]               VARCHAR(255) NULL,
+    [Additional Surcharges (USD)]        VARCHAR(255) NULL,
+    [Additional Surcharge Details]       VARCHAR(255) NULL,
+    [Total Charge (USD)]                 VARCHAR(255) NULL,
+    [Length]                             VARCHAR(255) NULL,
+    [Width]                              VARCHAR(255) NULL,
+    [Height]                             VARCHAR(255) NULL,
+    [Entered Weight]                     VARCHAR(255) NULL,
+    [Billable Weight]                    VARCHAR(255) NULL,
+    [Weight Units]                       VARCHAR(255) NULL,
+    [Address line 1]                     VARCHAR(255) NULL,
+    [Address line 2]                     VARCHAR(255) NULL,
+    [City]                               VARCHAR(255) NULL,
+    [State]                              VARCHAR(255) NULL,
+    [Pincode]                            VARCHAR(255) NULL,
+    [Date of Charge]                     VARCHAR(255) NULL,
+    [Warehouse]                          VARCHAR(255) NULL,
+    [Charge Type]                        VARCHAR(255) NULL
+);
+
+CREATE TABLE billing.shiptrac_bill (
+    id                              INT IDENTITY(1,1) NOT NULL,
+    carrier_bill_id                 INT              NOT NULL,
+    tracking_number                 NVARCHAR(255)    NOT NULL,
+    reference                       NVARCHAR(255)    NULL,
+    shipping_service                NVARCHAR(255)    NULL,
+    [zone]                          VARCHAR(50)      NULL,
+    date_label_created              DATE             NULL,
+    date_of_charge                  DATE             NULL,
+    base_rate                       DECIMAL(18,4)    NULL,
+    das_amount                      DECIMAL(18,4)    NULL,
+    fuel_surcharge                  DECIMAL(18,4)    NULL,
+    additional_surcharges           DECIMAL(18,4)    NULL,
+    additional_surcharge_details    NVARCHAR(500)    NULL,
+    total_charge                    DECIMAL(18,4)    NULL,
+    length                          DECIMAL(18,2)    NULL,
+    width                           DECIMAL(18,2)    NULL,
+    height                          DECIMAL(18,2)    NULL,
+    entered_weight                  DECIMAL(18,4)    NULL,
+    billable_weight                 DECIMAL(18,4)    NULL,
+    weight_units                    VARCHAR(10)      NULL,
+    address_line_1                  NVARCHAR(255)    NULL,
+    address_line_2                  NVARCHAR(255)    NULL,
+    city                            NVARCHAR(100)    NULL,
+    [state]                         VARCHAR(10)      NULL,
+    pincode                         VARCHAR(20)      NULL,
+    created_date                    DATETIME2        DEFAULT sysdatetime() NOT NULL,
+
+    CONSTRAINT PK_shiptrac_bill PRIMARY KEY (id),
+    CONSTRAINT FK_shiptrac_bill_carrier_bill FOREIGN KEY (carrier_bill_id)
+        REFERENCES billing.carrier_bill(carrier_bill_id)
+);
+
+-- Ontrac: direct regional parcel carrier. Wide format (71 columns, 31 surcharge columns).
+-- Weight already in lbs, dimensions already in inches — no unit columns in CSV.
+-- Service Charge is the only freight line; everything else is a surcharge / accessorial.
+-- Supports the service_charges sentinel-join pattern for any account-level rows
+-- (none seen in sample, but kept for forward compatibility).
+--
+-- Seed INSERT for dbo.carrier (run once per environment):
+--   INSERT INTO dbo.carrier (carrier_name, is_active, is_aggregator)
+--   SELECT 'Ontrac', 1, 0
+--   WHERE NOT EXISTS (SELECT 1 FROM dbo.carrier WHERE LOWER(carrier_name) = 'ontrac');
+CREATE TABLE billing.delta_ontrac_bill (
+    [Invoice Number]                        VARCHAR(255) NULL,
+    [Billing Date]                          VARCHAR(255) NULL,
+    [Ontrac Destination Facility Code]      VARCHAR(255) NULL,
+    [Reference1]                            VARCHAR(255) NULL,
+    [Reference2]                            VARCHAR(255) NULL,
+    [Customer Order Number]                 VARCHAR(255) NULL,
+    [3RD Party Account Number]              VARCHAR(255) NULL,
+    [Tracking Number]                       VARCHAR(255) NULL,
+    [Shipper Company Name]                  VARCHAR(255) NULL,
+    [Shipper Street]                        VARCHAR(255) NULL,
+    [Shipper City]                          VARCHAR(255) NULL,
+    [Shipper State]                         VARCHAR(255) NULL,
+    [Shipper Country]                       VARCHAR(255) NULL,
+    [Shipper Postalcode]                    VARCHAR(255) NULL,
+    [Destination Contact]                   VARCHAR(255) NULL,
+    [Destination Street]                    VARCHAR(255) NULL,
+    [Destination City]                      VARCHAR(255) NULL,
+    [Destination State]                     VARCHAR(255) NULL,
+    [Destination Country]                   VARCHAR(255) NULL,
+    [Destination Postalcode]                VARCHAR(255) NULL,
+    [Service Code]                          VARCHAR(255) NULL,
+    [Zone]                                  VARCHAR(255) NULL,
+    [Return to Sender]                      VARCHAR(255) NULL,
+    [Residential]                           VARCHAR(255) NULL,
+    [Irregular Category]                    VARCHAR(255) NULL,
+    [Proof of Delivery Name]                VARCHAR(255) NULL,
+    [Proof of Delivery DateTime]            VARCHAR(255) NULL,
+    [First Scan Date Time]                  VARCHAR(255) NULL,
+    [Customer Account]                      VARCHAR(255) NULL,
+    [Injection Postalcode]                  VARCHAR(255) NULL,
+    [Weight(lbs)]                           VARCHAR(255) NULL,
+    [Length(in)]                            VARCHAR(255) NULL,
+    [Width(in)]                             VARCHAR(255) NULL,
+    [Height(in)]                            VARCHAR(255) NULL,
+    [Billed Weight (lbs)]                   VARCHAR(255) NULL,
+    [Billed Length(in)]                     VARCHAR(255) NULL,
+    [Billed Width(in)]                      VARCHAR(255) NULL,
+    [Billed Height(in)]                     VARCHAR(255) NULL,
+    [DIM Factor]                            VARCHAR(255) NULL,
+    [Weight Source]                         VARCHAR(255) NULL,
+    [Total Charges]                         VARCHAR(255) NULL,
+    [Service Charge]                        VARCHAR(255) NULL,
+    [Address Correction Surcharge]          VARCHAR(255) NULL,
+    [Delivery Intervention Required]        VARCHAR(255) NULL,
+    [Extra Piece Surcharge]                 VARCHAR(255) NULL,
+    [Residential Surcharge]                 VARCHAR(255) NULL,
+    [Delivery Area Surcharge]               VARCHAR(255) NULL,
+    [Extended Area Surcharge]               VARCHAR(255) NULL,
+    [Partner Delivery Surcharge]            VARCHAR(255) NULL,
+    [Additional Handling Surcharge]         VARCHAR(255) NULL,
+    [Large Package Surcharge]               VARCHAR(255) NULL,
+    [Over Maximum Limits Surcharge]         VARCHAR(255) NULL,
+    [Signature Required]                    VARCHAR(255) NULL,
+    [Adult Signature Required]              VARCHAR(255) NULL,
+    [Relabel Surcharge]                     VARCHAR(255) NULL,
+    [Weekend Surcharge]                     VARCHAR(255) NULL,
+    [Demand Surcharge]                      VARCHAR(255) NULL,
+    [Demand Additional Handling Surcharge]  VARCHAR(255) NULL,
+    [Demand Large Package Surcharge]        VARCHAR(255) NULL,
+    [Demand Over Maximum Limits Surcharge]  VARCHAR(255) NULL,
+    [On Call Pickup]                        VARCHAR(255) NULL,
+    [Scheduled Pickup]                      VARCHAR(255) NULL,
+    [Declared Value]                        VARCHAR(255) NULL,
+    [Shipping Charge Correction Audit Fee]  VARCHAR(255) NULL,
+    [Volume Rebate]                         VARCHAR(255) NULL,
+    [Volume Rebate 2]                       VARCHAR(255) NULL,
+    [Volume Rebate 3]                       VARCHAR(255) NULL,
+    [Late Fee]                              VARCHAR(255) NULL,
+    [Missing PLD]                           VARCHAR(255) NULL,
+    [Other Adjustments]                     VARCHAR(255) NULL,
+    [Miscellaneous Charges]                 VARCHAR(255) NULL,
+    [Fuel Surcharge]                        VARCHAR(255) NULL
+);
+
+CREATE TABLE billing.ontrac_bill (
+    id                                   INT IDENTITY(1,1) NOT NULL,
+    invoice_number                       VARCHAR(50)      NOT NULL,
+    billing_date                         DATE             NULL,
+    destination_facility_code            VARCHAR(10)      NULL,
+    reference1                           VARCHAR(100)     NULL,
+    reference2                           VARCHAR(100)     NULL,
+    customer_order_number                VARCHAR(100)     NULL,
+    third_party_account_number           VARCHAR(50)      NULL,
+    tracking_number                      VARCHAR(50)      NULL,
+    shipper_company_name                 NVARCHAR(255)    NULL,
+    shipper_street                       NVARCHAR(255)    NULL,
+    shipper_city                         NVARCHAR(100)    NULL,
+    shipper_state                        VARCHAR(10)      NULL,
+    shipper_country                      VARCHAR(10)      NULL,
+    shipper_postalcode                   VARCHAR(20)      NULL,
+    destination_contact                  NVARCHAR(255)    NULL,
+    destination_street                   NVARCHAR(255)    NULL,
+    destination_city                     NVARCHAR(100)    NULL,
+    destination_state                    VARCHAR(10)      NULL,
+    destination_country                  VARCHAR(10)      NULL,
+    destination_postalcode               VARCHAR(20)      NULL,
+    service_code                         VARCHAR(10)      NULL,
+    [zone]                               TINYINT          NULL,
+    return_to_sender                     CHAR(1)          NULL,
+    residential                          CHAR(1)          NULL,
+    irregular_category                   CHAR(1)          NULL,
+    proof_of_delivery_name               NVARCHAR(255)    NULL,
+    proof_of_delivery_datetime           DATETIME2        NULL,
+    first_scan_datetime                  DATETIME2        NULL,
+    customer_account                     VARCHAR(50)      NULL,
+    injection_postalcode                 VARCHAR(20)      NULL,
+    weight_lbs                           DECIMAL(10,2)    NULL,
+    length_in                            DECIMAL(10,2)    NULL,
+    width_in                             DECIMAL(10,2)    NULL,
+    height_in                            DECIMAL(10,2)    NULL,
+    billed_weight_lbs                    DECIMAL(10,2)    NULL,
+    billed_length_in                     DECIMAL(10,2)    NULL,
+    billed_width_in                      DECIMAL(10,2)    NULL,
+    billed_height_in                     DECIMAL(10,2)    NULL,
+    dim_factor                           INT              NULL,
+    weight_source                        VARCHAR(50)      NULL,
+    total_charges                        DECIMAL(10,4)    NULL,
+    service_charge                       DECIMAL(10,4)    NULL,
+    address_correction_surcharge         DECIMAL(10,4)    NULL,
+    delivery_intervention_required       DECIMAL(10,4)    NULL,
+    extra_piece_surcharge                DECIMAL(10,4)    NULL,
+    residential_surcharge                DECIMAL(10,4)    NULL,
+    delivery_area_surcharge              DECIMAL(10,4)    NULL,
+    extended_area_surcharge              DECIMAL(10,4)    NULL,
+    partner_delivery_surcharge           DECIMAL(10,4)    NULL,
+    additional_handling_surcharge        DECIMAL(10,4)    NULL,
+    large_package_surcharge              DECIMAL(10,4)    NULL,
+    over_maximum_limits_surcharge        DECIMAL(10,4)    NULL,
+    signature_required                   DECIMAL(10,4)    NULL,
+    adult_signature_required             DECIMAL(10,4)    NULL,
+    relabel_surcharge                    DECIMAL(10,4)    NULL,
+    weekend_surcharge                    DECIMAL(10,4)    NULL,
+    demand_surcharge                     DECIMAL(10,4)    NULL,
+    demand_additional_handling_surcharge DECIMAL(10,4)    NULL,
+    demand_large_package_surcharge       DECIMAL(10,4)    NULL,
+    demand_over_maximum_limits_surcharge DECIMAL(10,4)    NULL,
+    on_call_pickup                       DECIMAL(10,4)    NULL,
+    scheduled_pickup                     DECIMAL(10,4)    NULL,
+    declared_value                       DECIMAL(10,4)    NULL,
+    shipping_charge_correction_audit_fee DECIMAL(10,4)    NULL,
+    volume_rebate                        DECIMAL(10,4)    NULL,
+    volume_rebate_2                      DECIMAL(10,4)    NULL,
+    volume_rebate_3                      DECIMAL(10,4)    NULL,
+    late_fee                             DECIMAL(10,4)    NULL,
+    missing_pld                          DECIMAL(10,4)    NULL,
+    other_adjustments                    DECIMAL(10,4)    NULL,
+    miscellaneous_charges                DECIMAL(10,4)    NULL,
+    fuel_surcharge                       DECIMAL(10,4)    NULL,
+    carrier_bill_id                      INT              NULL,
+    created_date                         DATETIME2        DEFAULT sysdatetime() NOT NULL,
+
+    CONSTRAINT PK_ontrac_bill PRIMARY KEY (id),
+    CONSTRAINT FK_ontrac_bill_carrier_bill FOREIGN KEY (carrier_bill_id)
+        REFERENCES billing.carrier_bill(carrier_bill_id)
+);
+
+CREATE NONCLUSTERED INDEX IX_ontrac_bill_carrier_bill_id
+ON billing.ontrac_bill (carrier_bill_id);
+
+CREATE NONCLUSTERED INDEX IX_ontrac_bill_tracking_number
+ON billing.ontrac_bill (tracking_number);
+
 SELECT * FROM weight_audit WHERE is_cost_exception = 1;

@@ -38,7 +38,13 @@ FROM billing.dhl_bill dhl
 JOIN billing.carrier_bill cb ON cb.carrier_bill_id = dhl.carrier_bill_id
 OUTER APPLY (
     VALUES
-        (N'Transportation Cost',            dhl.transportation_cost),
+        -- Add-on surcharge DTLs (e.g. 'Signature Confirm Dom') carry their fee in the
+        -- generic 'charge' column, which maps to transportation_cost on dhl_bill. Route
+        -- those to a dedicated charge type so the amount isn't mislabeled as freight.
+        (CASE WHEN dhl.shipping_method = 'Signature Confirm Dom'
+              THEN N'Signature Confirmation'
+              ELSE N'Transportation Cost'
+         END,                               dhl.transportation_cost),
         (N'Workshare Dropoff',              dhl.workshare_dropoff),
         (N'Workshare Sort',                 dhl.workshare_sort),
         (N'Workshare Stamp',                dhl.workshare_stamp),

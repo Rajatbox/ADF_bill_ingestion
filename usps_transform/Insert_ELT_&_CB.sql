@@ -33,7 +33,8 @@ Invoice Grain: One carrier_bill row per eps_acct_num per file.
   bill_number    = '{eps_acct_num}_{MIN(tran_date) yyyyMMdd}_{MAX(tran_date) yyyyMMdd}'
   bill_date      = MAX(tran_date)
   account_number = eps_acct_num
-  total_amount   = SUM(postage)
+  total_amount   = SUM(signed postage)  -- REFUND rows negated; EPS feed emits postage as
+                                         -- positive magnitude regardless of tran_type
   num_shipments  = COUNT(DISTINCT pic)
 
 File Tracking: file_id stored in carrier_bill enables:
@@ -80,7 +81,10 @@ BEGIN TRY
             + FORMAT(MIN(CAST(d.tran_date AS DATETIME2)), 'yyyyMMdd') + '_'
             + FORMAT(MAX(CAST(d.tran_date AS DATETIME2)), 'yyyyMMdd') AS bill_number,
         CAST(MAX(CAST(d.tran_date AS DATETIME2)) AS DATE) AS bill_date,
-        SUM(CAST(d.postage AS DECIMAL(18,2))) AS total_amount,
+        SUM(CASE WHEN TRIM(d.tran_type) = 'REFUND'
+                 THEN -CAST(d.postage AS DECIMAL(18,2))
+                 ELSE  CAST(d.postage AS DECIMAL(18,2))
+            END) AS total_amount,
         COUNT(DISTINCT d.pic) AS num_shipments,
         TRIM(d.eps_acct_num) AS account_number,
         @File_id AS file_id
@@ -135,7 +139,10 @@ BEGIN TRY
         CAST(d.tran_date AS DATETIME2),
         TRIM(d.tran_type),
         TRIM(d.pic),
-        CAST(d.postage AS DECIMAL(18,2)),
+        CASE WHEN TRIM(d.tran_type) = 'REFUND'
+             THEN -CAST(d.postage AS DECIMAL(18,2))
+             ELSE  CAST(d.postage AS DECIMAL(18,2))
+        END,
         NULLIF(TRIM(d.assessment_type), ''),
         NULLIF(TRIM(d.assessment_details), ''),
         NULLIF(TRIM(d.cust_ref_num1), ''),

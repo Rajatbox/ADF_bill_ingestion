@@ -98,6 +98,9 @@ BEGIN TRY
     Sync_Reference_Data.sql (Postage / ADJ - {assessment_type} / Refund / tran_type
     as-is). ADJUSTMENT rows are split by assessment_type since USPS reports many
     distinct adjustment reasons under one tran_type.
+
+    Sign: REFUND rows carry a negative postage from Insert_ELT_&_CB.sql, so the
+    amount here flows through as negative without any further adjustment.
     ================================================================================
     */
 

@@ -447,6 +447,138 @@ Shippo is a multi-carrier shipping aggregator. Billing data is exported from the
 
 ---
 
+## Vesyl
+
+### Overview
+Vesyl is a multi-carrier shipping aggregator. Billing data is exported as a CSV with one row per shipment (53 columns). Each file is treated as a single invoice. Underlying fulfillment carriers include OSMWorldwide (~91% of the Oct-26 sample), USPS, ParcelSelect, UPS, and others — all auto-discovered into `dbo.carrier`.
+
+### Invoice Information
+- **Invoice Number**: Generated as `Vesyl_yyyy-MM-dd` from `MAX(created_at)` (no invoice number in file)
+- **Invoice Date**: `CAST(MAX(created_at) AS DATE)`
+- **Account Number**: `NULL` (Vesyl export has no account identifier column)
+- **Invoice Grouping**: All rows in a file group into one `carrier_bill` record (aggregator synthetic pattern)
+- **Total Amount**: `SUM(CAST(rate AS DECIMAL(18,2)))` — see "Stakeholder-pending items" below
+
+### Charge Structure
+**Format:** Narrow — 3 fixed charge types seeded once in `Sync_Reference_Data.sql` Block 2, unpivoted via CROSS APPLY in `Insert_Unified_tables.sql`.
+
+| Charge Name     | Source column   | Freight Flag | Category    |
+|-----------------|-----------------|--------------|-------------|
+| **Base Rate**   | `rate`          | freight=1    | Other (11)  |
+| **Label Fee**   | `label_fee`     | freight=0    | Other (11)  |
+| **Insurance Fee** | `insurance_fee` | freight=0  | Other (11)  |
+
+Zero-value charges filtered (`amount <> 0`). No "Unknown Charges" (`postage_fee − rate`) is emitted — the discrepancy is escalated to stakeholders instead (see pending items below). `refund_status` is kept in the delta table for audit but does NOT produce negative charges.
+
+### Integrated Carrier
+- **Source column**: `carrier` (e.g. `OSMWorldwide`, `USPS`, `ParcelSelect`)
+- Auto-discovered into `dbo.carrier` via Block 0 in `Sync_Reference_Data.sql` (`is_aggregator = 0`, case-insensitive dedup)
+- Stored as `integrated_carrier_id` on `dbo.shipping_method` and `billing.shipment_attributes`
+
+### Shipping Method
+- **Source column**: `service` (e.g. `GroundAdvantage`, `First`)
+- Auto-discovered per file via Block 1 in `Sync_Reference_Data.sql`
+- Stored with `integrated_carrier_id` FK resolved from the `carrier` column
+
+### Unit Conversions
+Vesyl's CSV has **no UOM columns**. Units are hardcoded:
+- **Weight:** OZ (direct, no conversion)
+- **Dimensions:** IN (direct, no conversion)
+
+The OSMWorldwide `billing_weight` string column (e.g. `"2 LB"`) is currently ignored; `weight` is used as `billed_weight_oz`. See pending items.
+
+### CSV Dollar-Formatted Fees
+Three columns arrive as currency strings (leading `$`, trailing whitespace):
+
+| Column          | Example      | Handling                             |
+|-----------------|--------------|--------------------------------------|
+| `label_fee`     | `"$0.00 "`   | `REPLACE('$','')` + `TRIM` before CAST |
+| `postage_fee`   | `"$6.87 "`   | `REPLACE('$','')` + `TRIM` before CAST |
+| `insurance_fee` | `""` or `"$X.YY "` | `REPLACE('$','')` + `TRIM` before CAST |
+| `rate`          | `"6.87"`     | Plain decimal — direct CAST          |
+
+### Schema
+- **Delta table:** `billing.delta_vesyl_bill` (53 columns, all VARCHAR, 1:1 with CSV for traceability)
+- **Normalized table:** `billing.vesyl_bill` (strict column subset of `billing.easypost_bill`; omits `carbon_offset_fee` and `carrier_account_id`)
+
+### Key Business Rules
+1. One synthetic invoice per file (`Vesyl_yyyy-MM-dd`); `account_number = NULL`.
+2. Null-tracking rows are filtered out in `Insert_ELT_&_CB.sql` — Vesyl never produces account-level service charges, so NO `'Service_charges'` sentinel join in `Insert_Unified_tables.sql`.
+3. `SUM(rate)` is the authoritative bill total (not `postage_fee` — see pending item 1).
+4. Fail-fast CAST throughout; malformed `$`-fees or non-decimal `rate` values will throw.
+5. Integrated carriers, shipping methods auto-discovered per file.
+
+### Stakeholder-Pending Items
+Documented in `vesyl_transform/additional_reference.md`:
+1. **`rate` vs `postage_fee` discrepancy** — 91% of Oct-26 rows (OSMWorldwide) have `rate > 0` but `postage_fee = $0.00`. Need confirmation that `rate` is the invoiced field.
+2. **OSMWorldwide dim-weight (`billing_weight`)** — currently ignored in favor of actual `weight`; may need to prefer the dim-charged value when present.
+
+---
+
+## eHub
+
+### Overview
+eHub is a US shipment-aggregator source that routes parcels through downstream last-mile carriers. In the Oct-26 sample (DIME account, 11,491 rows) the sole downstream carrier is **UniUni**, but the export schema supports other integrated carriers as additional data lands. eHub is a direct shipping source — invoices are per-shipment only, with no account-level charges.
+
+### Invoice Information
+- **Invoice Number**: Synthesized as `eHub_YYYY-MM-DD` from `MAX([Ship date])` (no invoice column in the file)
+- **Invoice Date**: `CAST(MAX([Ship date]) AS DATE)`
+- **Account Number**: `MAX([Account Reference])` column (e.g. `"DIME"`)
+- **Invoice Grouping**: All valid rows in a file collapse into a single `carrier_bill` record
+
+### Charge Structure
+**Single charge per shipment** — the simplest possible case:
+
+| Charge Name   | Source Column    | Freight Flag | Category               |
+|---------------|------------------|--------------|------------------------|
+| **Base Rate** | `Shipping Cost`  | freight=1    | Other (category_id=11) |
+
+Seeded once by `Sync_Reference_Data.sql` Block 2. No dynamic charge discovery — the eHub export schema exposes only one charge column.
+
+**Dropped**: `Meter Cost` (column 33) is NOT ingested into the unified layer. It's retained in `billing.delta_ehub_bill` for audit only. In the Oct-26 sample, Meter Cost == Shipping Cost in 100% of 11,491 rows — it's a duplicate column from the eHub export schema. See `ehub_transform/additional_reference.md` section 2.
+
+### Integrated Carrier Handling
+- **Source column**: `Carrier` (e.g. `"UniUni"`)
+- Auto-discovered into `dbo.carrier` with `is_aggregator = 0` via `Sync_Reference_Data.sql` Block 0
+- Stored as `integrated_carrier_id` on `dbo.shipping_method` and `billing.shipment_attributes`
+- Same hierarchy as Eliteworks — customer-facing invoices display the integrated carrier (UniUni), not eHub
+
+### Shipping Method
+- **Source column**: `Service` (e.g. `"UniUni Standard"`)
+- Scoped to `(eHub carrier_id, method_name, integrated_carrier_id)` so the same service string under different downstream carriers stays distinct
+- Auto-discovered per file via Block 1
+
+### Unit Conversions
+The eHub CSV has **no UOM columns**. Transforms hardcode the following assumptions, validated by distribution of Oct-26 sample values:
+
+- **Weight**: `Parcel Weight` assumed **LBS** → `* 16` → OZ for `billed_weight_oz`
+- **Dimensions**: `Parcel Length/Width/Height` assumed **inches** → pass-through
+
+If a future tenant exports kg/cm data, the transform will silently mis-scale. See `ehub_transform/additional_reference.md` section 1.
+
+### Zone
+- `Price Group` column → `destination_zone` (values 1–8 in the Oct-26 sample)
+
+### Reconciliation Gap (Documented Limitation)
+Because eHub emits a single lump-sum charge per shipment (no fuel / DAS / surcharges breakdown), `shipment_charges` cannot be reconciled line-by-line against the downstream UniUni invoice. The `shipment_charges` row stores the total amount per shipment only.
+
+This source is intended for **operational visibility** — which shipments routed where, and what eHub charged the tenant — NOT for charge-level billing reconciliation. The downstream carrier's direct invoice (e.g. UniUni's own invoice feed, once integrated) remains the reconciliation anchor.
+
+### Schema
+- **Delta table**: `billing.delta_ehub_bill` (37 columns, all VARCHAR, 1:1 with CSV)
+- **Normalized table**: `billing.ehub_bill` (typed; mirrors Eliteworks' column set; `shipment_weight_lbs` stored raw with LBS→OZ conversion applied downstream)
+
+### Key Business Rules
+1. One synthetic invoice per file (`eHub_` + max ship-date)
+2. Single charge per shipment (`Shipping Cost` → `Base Rate`, freight=1, Other)
+3. Meter Cost dropped — duplicate of Shipping Cost in the Oct-26 sample
+4. Null-tracking rows filtered out in Step 1 (aggregator pattern — no `Service_charges` sentinel)
+5. Downstream carrier (`Carrier` column) auto-discovered into `dbo.carrier` with `is_aggregator = 0`
+6. Weight and dimensions use hardcoded LBS/IN assumptions (CSV has no UOM columns)
+7. Last Tracking Event Code stored on `ehub_bill` only; NOT propagated to `shipment_attributes`
+
+---
+
 ## Notes for Business Users
 
 - **Aggregators are not carriers**: They are middleware platforms that route shipments through actual carriers
